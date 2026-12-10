@@ -1,0 +1,499 @@
+{
+  "info": {
+    "name": "ВышBuild — File Store",
+    "description": "API реализованного file-store. Сначала выполните основной сценарий по порядку. Загрузка создаёт постоянную работу в БД и S3; API удаления отсутствует. Gateway и file-analysis пока не реализованы.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "submission_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "submission_metadata",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "student_id",
+      "value": "student-1",
+      "type": "string"
+    },
+    {
+      "key": "assignment_id",
+      "value": "hw-1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Основной сценарий",
+      "item": [
+        {
+          "name": "01 Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/health",
+            "description": "Проверяет только HTTP-сервер, без проверки БД и S3."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 Upload submission",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": "Загружает файл и сохраняет submission_id для следующих запросов. Выберите свой файл в Body → form-data либо используйте sample.zip из этой папки. Content-Type с boundary задаётся автоматически.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "{{student_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "const item = pm.response.json();",
+                  "pm.test(\"Submission metadata\", function () {",
+                  "    pm.expect(item).to.have.all.keys(\"id\", \"student_id\", \"assignment_id\", \"file_name\", \"uploaded_at\");",
+                  "    pm.expect(item.student_id).to.equal(pm.collectionVariables.get(\"student_id\"));",
+                  "    pm.expect(item.assignment_id).to.equal(pm.collectionVariables.get(\"assignment_id\"));",
+                  "    pm.expect(item.id).to.match(/^[a-f0-9]{32}$/);",
+                  "    pm.expect(item.file_name).to.be.a(\"string\");",
+                  "    pm.expect(Number.isNaN(Date.parse(item.uploaded_at))).to.equal(false);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "    pm.collectionVariables.set(\"submission_id\", item.id);",
+                  "    pm.collectionVariables.set(\"submission_metadata\", JSON.stringify(item));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 List submissions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const items = pm.response.json();",
+                  "pm.test(\"List contains uploaded submission\", function () {",
+                  "    pm.expect(items).to.be.an(\"array\");",
+                  "    pm.expect(items.some(item => item.id === pm.collectionVariables.get(\"submission_id\"))).to.equal(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Get submission metadata",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/submissions/{{submission_id}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const item = pm.response.json();",
+                  "pm.test(\"Submission metadata\", function () {",
+                  "    pm.expect(item).to.have.all.keys(\"id\", \"student_id\", \"assignment_id\", \"file_name\", \"uploaded_at\");",
+                  "    pm.expect(item.student_id).to.equal(pm.collectionVariables.get(\"student_id\"));",
+                  "    pm.expect(item.assignment_id).to.equal(pm.collectionVariables.get(\"assignment_id\"));",
+                  "    pm.expect(item.id).to.match(/^[a-f0-9]{32}$/);",
+                  "    pm.expect(item.file_name).to.be.a(\"string\");",
+                  "    pm.expect(Number.isNaN(Date.parse(item.uploaded_at))).to.equal(false);",
+                  "});",
+                  "pm.test(\"Metadata matches upload response\", function () {",
+                  "    pm.expect(item).to.deep.equal(JSON.parse(pm.collectionVariables.get(\"submission_metadata\")));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 Download submission",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/submissions/{{submission_id}}/file",
+            "description": "Возвращает байты исходного файла. Для сохранения используйте Save response → Save to a file."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"File response headers\", function () {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.equal(\"application/octet-stream\");",
+                  "    pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\"attachment;\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ошибки запросов",
+      "item": [
+        {
+          "name": "Missing metadata → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/submissions/not-found",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing file → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/submissions/not-found/file",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing file field → 400",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": "",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "{{student_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "no file",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid request format → 400",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "not multipart"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing student_id → 400",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": "Обязательные идентификаторы не могут быть пустыми или состоять из пробелов.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Blank student_id → 400",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": "Обязательные идентификаторы не могут быть пустыми или состоять из пробелов.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "   ",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing assignment_id → 400",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": "Обязательные идентификаторы не могут быть пустыми или состоять из пробелов.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "{{student_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Blank assignment_id → 400",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": "Обязательные идентификаторы не могут быть пустыми или состоять из пробелов.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "{{student_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "   ",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "sample.zip"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ручная проверка лимита",
+      "item": [
+        {
+          "name": "Oversized upload → 413",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/submissions",
+            "description": "Ручная проверка: выберите файл больше 32 MiB. Команда создания приведена в README. Не входит в основной прогон.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "student_id",
+                  "value": "{{student_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "assignment_id",
+                  "value": "{{assignment_id}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "large.bin"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 413\", function () { pm.response.to.have.status(413); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
